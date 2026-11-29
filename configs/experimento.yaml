@@ -1,0 +1,50 @@
+# Parâmetros do experimento. Os valores `null` ainda não foram definidos (ver "Situação" no README);
+# os scripts que dependem deles param com uma mensagem dizendo qual chave preencher.
+
+# semente global: dela derivam as sementes dos folds, do bootstrap e da inicialização do MLP
+semente: 42
+
+caminhos:
+  raw: data/raw
+  processed: data/processed
+  results: results
+
+dados:
+  # N: quantas postagens mais recentes representam cada usuário (definir pelo piloto de tempo da árvore)
+  n_postagens: null
+  # separador usado para juntar as N postagens num documento só (entrada do TF-IDF)
+  separador: "\n"
+
+validacao:
+  n_folds: 5
+
+tfidf:
+  # frequência mínima de documento (definir pelo piloto de tempo da árvore).
+  # 1 = sem corte; a implementação própria ainda não aceita outro valor
+  min_df: null
+  lowercase: true
+  smooth_idf: true
+  sublinear_tf: false
+  norm: l2
+
+embeddings:
+  # modelo pré-treinado do sentence-transformers, rodado localmente (ex.: um modelo multilíngue)
+  modelo: null
+  lote: 64
+  dispositivo: cpu
+
+avaliacao:
+  # margem de equivalência δ para a diferença de F1 (própria − biblioteca); fixar antes de rodar
+  delta: null
+  nivel_ic: 0.90          # IC de 90% dentro de ±δ  ⇔  TOST a 5%
+  alfa: 0.05
+  n_bootstrap: 10000
+
+tempo:
+  aquecimento: 1          # execuções descartadas antes de medir
+  repeticoes: 5           # R
+  threads: 1              # threads por biblioteca numérica (threadpoolctl)
+  fracoes_escala: [0.10, 0.25, 0.50, 1.00]
+
+# tamanho fixo das operações em blocos (K-NN): lotes diferentes mudam a ordem das somas em ponto flutuante
+lote: 1000

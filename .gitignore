@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- regras do experimento ---
+# nenhum CSV ou parquet vai para o repositório (notebooks entram, sem saídas e sem dados do corpus)
+*.csv
+*.parquet
+# dados (corpus com textos de pessoas reais, acesso por solicitação) e artefatos gerados
+data/
+results/
