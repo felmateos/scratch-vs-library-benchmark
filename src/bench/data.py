@@ -37,7 +37,8 @@ DIVISOES = {"train": "treino", "test": "teste"}
 ROTULOS = {"yes": 1, "no": 0}
 
 
-def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None,
+                     divisoes=("treino", "teste")) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Lê os CSVs do SetembroBR e devolve (postagens, usuários) no formato acima.
 
     Cada CSV (separador `;`, UTF-8 com BOM) tem uma linha por usuário: `User_ID`, `Diagnosed_YN`
@@ -46,9 +47,11 @@ def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None) -> tuple[pd.DataFr
 
     `n_max`: guarda só as `n_max` últimas postagens de cada usuário já na leitura (o histórico completo
     tem ~14 milhões de postagens no treino). Postagens vazias são descartadas.
+    `divisoes`: quais divisões ler (o piloto lê só o treino).
     """
     csv.field_size_limit(sys.maxsize)          # um usuário inteiro cabe num campo só
-    arquivos = sorted(p for p in Path(dir_raw).iterdir() if PADRAO_ARQUIVO.match(p.name))
+    arquivos = sorted(p for p in Path(dir_raw).iterdir() if PADRAO_ARQUIVO.match(p.name)
+                      and DIVISOES[PADRAO_ARQUIVO.match(p.name).group(1)] in divisoes)
     if not arquivos:
         raise FileNotFoundError(f"nenhum CSV do SetembroBR em {dir_raw}")
 

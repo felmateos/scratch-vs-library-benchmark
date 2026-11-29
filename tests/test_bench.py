@@ -142,6 +142,10 @@ def test_leitor_do_setembro(tmp_path):
     assert d1["ordem"].tolist() == [0, 1, 2]
     assert postagens[postagens["user_id"] == "CD_1"]["texto"].tolist() == ["q1", "q2"]   # vazia descartada
 
+    # só as divisões pedidas (o piloto lê só o treino)
+    _, so_treino = data.ler_corpus_bruto(tmp_path, divisoes=("treino",))
+    assert set(so_treino["divisao"]) == {"treino"}
+
     # n_max corta já na leitura, ficando com as últimas
     postagens, _ = data.ler_corpus_bruto(tmp_path, n_max=2)
     assert postagens[postagens["user_id"] == "D_1"]["texto"].tolist() == ["p2; com ponto e vírgula", "p3"]

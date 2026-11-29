@@ -56,6 +56,7 @@ scratch-vs-library-benchmark/
 │       ├── metrics.py          F1, precisão, revocação, acurácia, AUC-ROC
 │       └── statistics.py       bootstrap pareado, TOST, McNemar, Holm
 ├── scripts/                    uma etapa do pipeline por script
+│   ├── 00_piloto_tempo.py      (antes de tudo) tempo da árvore por N e min_df
 │   ├── 01_preparar_dados.py
 │   ├── 02_gerar_embeddings.py
 │   ├── 03_verificar_tfidf.py
@@ -78,6 +79,7 @@ scratch-vs-library-benchmark/
 
 | Etapa | Entrada | Saída |
 |---|---|---|
+| `00_piloto_tempo` | `data/raw/` (só treino) | vocabulário, tempo do TF-IDF e do `fit` das árvores para cada (*N*, `min_df`), com a estimativa de tempo da busca em grade; serve para fixar *N* e `min_df` |
 | `01_preparar_dados` | `data/raw/` | as *N* postagens mais recentes de cada usuário; os índices dos folds estratificados (gravados em disco e lidos pelos dois lados) |
 | `02_gerar_embeddings` | postagens selecionadas | um vetor por usuário (média dos vetores das postagens), em cache |
 | `03_verificar_tfidf` | postagens selecionadas | confirmação de que o TF-IDF próprio e o da biblioteca dão a mesma matriz |
@@ -136,6 +138,7 @@ Métricas reportadas: F1 da classe positiva (a principal, usada também na sele�
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
 # colocar os arquivos do SetembroBR em data/raw/
+python scripts/00_piloto_tempo.py      # escolher N e min_df e preenchê-los no config
 python scripts/01_preparar_dados.py
 python scripts/02_gerar_embeddings.py
 python scripts/03_verificar_tfidf.py
