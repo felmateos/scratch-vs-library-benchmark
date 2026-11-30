@@ -1,7 +1,8 @@
 """Paridade da MLP com o MLPClassifier alinhado de bench/library.py. Pulados enquanto pendente.
 
-Geradores aleatórios diferentes: o treino não é comparável peso a peso. O que se confere:
+O que se confere:
 - forward pass: com os MESMOS pesos, `predict_proba` igual ao do sklearn
+- inicialização e treino: com a mesma semente, mesmos pesos iniciais e mesma curva de perda
 - desempenho comparável num problema simples
 """
 
@@ -35,6 +36,21 @@ def test_forward_pass_com_os_mesmos_pesos(dados, esparso):
     if esparso:
         X_te = csr_matrix(X_te)
     np.testing.assert_allclose(meu.predict_proba(X_te), sk.predict_proba(X_te), atol=1e-10)
+
+
+@pytest.mark.parametrize("esparso", [False, True])
+def test_mesma_semente_mesmo_treino(dados, esparso):
+    X, y, X_te, _ = dados
+    if esparso:
+        X, X_te = csr_matrix(X), csr_matrix(X_te)
+    params = {**PARAMS, "max_iter": 50, "tol": 0.0}
+    sk = biblioteca("mlp", semente=7, lote=0, **params).fit(X, y)
+    meu = ajustar(MLP(random_state=7, **params), X, y)
+    assert meu.n_iter_ == sk.n_iter_
+    np.testing.assert_allclose(meu.loss_curve_, sk.loss_curve_, rtol=1e-9)
+    for a, b in zip(meu.coefs_ + meu.intercepts_, sk.coefs_ + sk.intercepts_):
+        np.testing.assert_allclose(a, b, atol=1e-9)
+    np.testing.assert_allclose(meu.predict_proba(X_te), sk.predict_proba(X_te), atol=1e-9)
 
 
 # treino até convergir: com poucas épocas os dois lados ainda estão no platô inicial e a acurácia é ruído

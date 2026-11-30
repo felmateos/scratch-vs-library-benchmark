@@ -7,7 +7,9 @@ Portabilidade para o padrão do sklearn (contraparte: `MLPClassifier(solver="sgd
 activation="logistic")` com os ajustes de `bench/library.py`):
 - hiperparâmetros com os nomes do sklearn: `etha` → `learning_rate_init`, `epochs` → `max_iter`
 - pesos iniciais sorteados como no sklearn (Glorot uniforme, limite = sqrt(2 / (fan_in + fan_out)),
-  pesos e vieses), a partir de `random_state`, em vez de passados no construtor
+  pesos e depois vieses, camada a camada, com `np.random.RandomState(random_state)`, o mesmo gerador
+  e a mesma ordem do sklearn), em vez de passados no construtor: com a mesma semente, os dois lados
+  partem dos mesmos pesos
 - termo L2 do sklearn: perda + (alpha / 2n) Σ‖W‖², gradiente + (alpha / n) W, sem penalizar o viés
 - critério de parada do sklearn: para quando a perda não melhora pelo menos `tol` em relação à melhor
   perda vista por mais de `n_iter_no_change` épocas seguidas, ou em `max_iter`
@@ -80,8 +82,8 @@ class MLP:
         return np.hstack([np.ones((X.shape[0], 1)), np.asarray(X, dtype=float)])
 
     def _inicializar(self, n_entradas):
-        # como o sklearn para a ativação logística
-        rng = np.random.default_rng(self.random_state)
+        # como o sklearn para a ativação logística: RandomState e ordem pesos → vieses, camada a camada
+        rng = np.random.RandomState(self.random_state)
         camadas = [n_entradas, self.hidden_layer_sizes[0], 1]
         W = []
         for fan_in, fan_out in zip(camadas[:-1], camadas[1:]):
