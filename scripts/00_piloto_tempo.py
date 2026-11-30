@@ -47,7 +47,10 @@ def main():
     params_base = {"lowercase": t["lowercase"], "smooth_idf": t["smooth_idf"],
                    "sublinear_tf": t["sublinear_tf"], "norm": t["norm"]}
 
-    postagens, usuarios = data.ler_corpus_bruto(caminho(cfg, "raw"), n_max=max(args.n), divisoes=("treino",))
+    # com seleção aleatória, cada N é lido à parte (o sorteio de N=50 não é o início do de N=200)
+    ler = lambda n: data.ler_corpus_bruto(caminho(cfg, "raw"), n_max=n, divisoes=("treino",),  # noqa: E731
+                                          selecao=cfg["dados"]["selecao"], semente=semente(cfg, "postagens"))
+    postagens, usuarios = ler(max(args.n))
     usuarios = usuarios.sort_values("user_id").reset_index(drop=True)
     y = usuarios["rotulo"].to_numpy()
     # o mesmo fold 0 que a etapa 01 vai gravar (mesma ordem de usuários, mesma semente)
@@ -56,7 +59,11 @@ def main():
 
     linhas, estouros = [], []
     for n in sorted(args.n):
-        docs = data.documentos(data.selecionar_postagens(postagens, n), usuarios["user_id"], cfg["dados"]["separador"])
+        if cfg["dados"]["selecao"] == "recentes":
+            sel = data.selecionar_postagens(postagens, n)
+        else:
+            sel = postagens if n == max(args.n) else ler(n)[0]
+        docs = data.documentos(sel, usuarios["user_id"], cfg["dados"]["separador"])
         docs_tr, docs_va = [docs[i] for i in tr], [docs[i] for i in va]
         for min_df in sorted(args.min_df, reverse=True):
             if any(n >= n0 and min_df <= m0 for n0, m0 in estouros):

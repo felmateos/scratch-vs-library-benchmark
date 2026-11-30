@@ -1,4 +1,4 @@
-"""Leitura do corpus, seleção das N postagens mais recentes e folds.
+"""Leitura do corpus, seleção das N postagens de cada usuário (sorteadas ou as mais recentes) e folds.
 
 Formato intermediário (o resto do pipeline só conhece este):
 - postagens: DataFrame com `user_id` (str), `ordem` (int, posição cronológica da postagem no histórico
@@ -16,6 +16,7 @@ import hashlib
 import logging
 import re
 import sys
+import zlib
 from collections import Counter
 from pathlib import Path
 
@@ -37,18 +38,35 @@ DIVISOES = {"train": "treino", "test": "teste"}
 ROTULOS = {"yes": 1, "no": 0}
 
 
-def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None,
-                     divisoes=("treino", "teste")) -> tuple[pd.DataFrame, pd.DataFrame]:
+SELECOES = ("aleatoria", "recentes")
+
+
+def _sorteio(semente: int, user_id: str, n_validas: int, n: int) -> np.ndarray:
+    """Posições (em ordem crescente) de `n` postagens sorteadas sem reposição. A semente de cada
+    usuário depende só da global e do user_id: o sorteio não muda com a ordem dos arquivos, com as
+    divisões lidas nem com os outros usuários."""
+    rng = np.random.default_rng([semente, zlib.crc32(user_id.encode())])
+    return np.sort(rng.choice(n_validas, size=n, replace=False))
+
+
+def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None, divisoes=("treino", "teste"),
+                     selecao: str = "recentes", semente: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Lê os CSVs do SetembroBR e devolve (postagens, usuários) no formato acima.
 
     Cada CSV (separador `;`, UTF-8 com BOM) tem uma linha por usuário: `User_ID`, `Diagnosed_YN`
     (yes/no) e `Text`, com o histórico inteiro de postagens separado por " # ", em ordem cronológica
     (a última é a mais recente). Não há datas: `ordem` é a posição no histórico.
 
-    `n_max`: guarda só as `n_max` últimas postagens de cada usuário já na leitura (o histórico completo
-    tem ~14 milhões de postagens no treino). Postagens vazias são descartadas.
+    `n_max`: guarda só `n_max` postagens de cada usuário já na leitura (o histórico completo tem ~14
+    milhões de postagens no treino); quem tem menos fica com todas. Postagens vazias são descartadas.
+    `selecao`: "recentes" (as `n_max` últimas) ou "aleatoria" (`n_max` sorteadas entre as não vazias,
+    sem reposição, com `semente`; mantidas em ordem cronológica).
     `divisoes`: quais divisões ler (o piloto lê só o treino).
     """
+    if selecao not in SELECOES:
+        raise ValueError(f"selecao deve ser uma de {SELECOES}")
+    if selecao == "aleatoria" and n_max is not None and semente is None:
+        raise ValueError("selecao='aleatoria' precisa de semente")
     csv.field_size_limit(sys.maxsize)          # um usuário inteiro cabe num campo só
     arquivos = sorted(p for p in Path(dir_raw).iterdir() if PADRAO_ARQUIVO.match(p.name)
                       and DIVISOES[PADRAO_ARQUIVO.match(p.name).group(1)] in divisoes)
@@ -76,19 +94,24 @@ def ler_corpus_bruto(dir_raw: Path, n_max: int | None = None,
                 hashes[hashlib.sha1(texto.encode()).hexdigest()] += 1
                 historico = texto.split(SEPARADOR_POSTAGENS)
                 total_postagens += len(historico)
-                inicio = 0 if n_max is None else max(0, len(historico) - n_max)
-                for pos in range(inicio, len(historico)):
-                    p = historico[pos].strip()
-                    if p:
-                        postagens.append((user_id, pos, p))
-                    else:
-                        vazias += 1
+                if selecao == "recentes":
+                    inicio = 0 if n_max is None else max(0, len(historico) - n_max)
+                    candidatas = [(pos, historico[pos].strip()) for pos in range(inicio, len(historico))]
+                    vazias += sum(1 for _, p in candidatas if not p)
+                    escolhidas = [(pos, p) for pos, p in candidatas if p]
+                else:
+                    validas = [(pos, p.strip()) for pos, p in enumerate(historico) if p.strip()]
+                    vazias += len(historico) - len(validas)
+                    escolhidas = validas
+                    if n_max is not None and len(validas) > n_max:
+                        escolhidas = [validas[i] for i in _sorteio(semente, user_id, len(validas), n_max)]
+                postagens += [(user_id, pos, p) for pos, p in escolhidas]
                 usuarios.append((user_id, rotulo, DIVISOES[divisao_arq]))
 
-    log.info("SetembroBR: %d arquivos, %d usuários, %d postagens no histórico completo",
-             len(arquivos), len(usuarios), total_postagens)
+    log.info("SetembroBR: %d arquivos, %d usuários, %d postagens no histórico completo; seleção: %s",
+             len(arquivos), len(usuarios), total_postagens, selecao)
     if vazias:
-        log.info("postagens vazias descartadas (entre as lidas): %d", vazias)
+        log.info("postagens vazias descartadas: %d", vazias)
     repetidos = sum(c - 1 for c in hashes.values() if c > 1)
     if repetidos:
         log.warning("%d usuários com histórico idêntico ao de outro usuário (mantidos, como na divisão oficial)",
@@ -115,7 +138,8 @@ def validar(postagens: pd.DataFrame, usuarios: pd.DataFrame) -> None:
 
 def selecionar_postagens(postagens: pd.DataFrame, n: int) -> pd.DataFrame:
     """As `n` postagens mais recentes (maior `ordem`) de cada usuário, em ordem cronológica.
-    Determinístico, sem sorteio (ordenação estável)."""
+    Determinístico, sem sorteio (ordenação estável). Depois de `ler_corpus_bruto(n_max=n)` não descarta
+    nada (cada usuário já tem no máximo `n`); serve para usar um N menor que o lido (piloto)."""
     ordenadas = postagens.reset_index(drop=True)
     ordenadas = ordenadas.sort_values(["user_id", "ordem"], ascending=[True, False], kind="stable")
     selecionadas = ordenadas.groupby("user_id", sort=False).head(n)

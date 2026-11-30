@@ -10,8 +10,11 @@ caminhos:
   results: results
 
 dados:
-  # N: quantas postagens mais recentes representam cada usuário (definir pelo piloto de tempo da árvore)
-  n_postagens: null
+  # N: quantas postagens representam cada usuário (definido pelo piloto de tempo da árvore)
+  n_postagens: 200
+  # como escolher as N: "aleatoria" (sorteio sem reposição entre as não vazias, semente derivada da
+  # global e do user_id; mantidas em ordem cronológica) ou "recentes" (as N últimas)
+  selecao: recentes
   # separador usado para juntar as N postagens num documento só (entrada do TF-IDF)
   separador: "\n"
 
@@ -21,21 +24,24 @@ validacao:
 tfidf:
   # frequência mínima de documento (definir pelo piloto de tempo da árvore).
   # 1 = sem corte; a implementação própria ainda não aceita outro valor
-  min_df: null
+  min_df: 20
   lowercase: true
   smooth_idf: true
   sublinear_tf: false
   norm: l2
 
 embeddings:
-  # modelo pré-treinado do sentence-transformers, rodado localmente (ex.: um modelo multilíngue)
-  modelo: null
-  lote: 64
-  dispositivo: cpu
+  # modelo pré-treinado do sentence-transformers, rodado localmente (nenhum texto sai da máquina)
+  # colibri-embed-ptbr: EmbeddingGemma-300m destilado para PT-BR, 768 dimensões, licença Gemma
+  modelo: tardellirs/colibri-embed-ptbr
+  prompt_name: Classification   # prompt do próprio modelo: "task: classification | query: "
+  lote: 256                     # postagens por lote no encode (reduza se faltar memória na GPU)
+  dispositivo: auto             # auto = cuda se houver GPU, senão mps (Mac), senão cpu
+  threads: null                 # threads do PyTorch no encode (null = todos os núcleos); não é medido
 
 avaliacao:
   # margem de equivalência δ para a diferença de F1 (própria − biblioteca); fixar antes de rodar
-  delta: null
+  delta: 0.02
   nivel_ic: 0.90          # IC de 90% dentro de ±δ  ⇔  TOST a 5%
   alfa: 0.05
   n_bootstrap: 10000

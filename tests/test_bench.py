@@ -87,6 +87,16 @@ def test_busca_mesmo_resultado_nos_dois_lados(continuo, metodo):
     np.testing.assert_allclose(r["propria"]["f1"], r["biblioteca"]["f1"])
 
 
+def test_busca_em_paralelo_igual_a_sequencial(continuo):
+    X, y, _ = continuo
+    dados = [(X[tr], y[tr], X[va], y[va]) for tr, va in data.gerar_folds(y, 3, semente=0)]
+    grade = {"max_depth": [2, 4]}
+    seq = search.busca_em_grade("decision_tree", "propria", grade, {}, dados, semente=0, lote=100)
+    par = search.busca_em_grade("decision_tree", "propria", grade, {}, dados, semente=0, lote=100, n_jobs=2)
+    cols = ["config_id", "fold", "f1", "auc_roc"]
+    pd.testing.assert_frame_equal(seq[cols], par[cols])
+
+
 def test_lado_desconhecido():
     with pytest.raises(ValueError):
         library.construir("knn", "outro", 0, 100)
@@ -149,6 +159,26 @@ def test_leitor_do_setembro(tmp_path):
     # n_max corta já na leitura, ficando com as últimas
     postagens, _ = data.ler_corpus_bruto(tmp_path, n_max=2)
     assert postagens[postagens["user_id"] == "D_1"]["texto"].tolist() == ["p2; com ponto e vírgula", "p3"]
+
+
+def test_leitor_com_sorteio(tmp_path):
+    hist = " # ".join(f"p{i}" for i in range(30))
+    _csv_setembro(tmp_path / "train_D_SetembroBR_v6.csv", [("D_1", "yes", hist), ("D_2", "yes", hist)])
+    _csv_setembro(tmp_path / "train_D_c_SetembroBR_v6.csv", [("CD_1", "no", "q1 #  # q2")])
+    ler = lambda **kw: data.ler_corpus_bruto(tmp_path, n_max=5, selecao="aleatoria", **kw)[0]  # noqa: E731
+    a, b = ler(semente=1), ler(semente=1)
+    pd.testing.assert_frame_equal(a, b)                                     # reproduzível
+    d1, d2 = (a[a["user_id"] == u] for u in ("D_1", "D_2"))
+    assert len(d1) == 5 and d1["ordem"].is_monotonic_increasing             # N, em ordem cronológica
+    assert d1["texto"].tolist() == [f"p{i}" for i in d1["ordem"]]
+    assert d1["ordem"].tolist() != d2["ordem"].tolist()                     # sorteio por usuário
+    assert a[a["user_id"] == "CD_1"]["texto"].tolist() == ["q1", "q2"]      # menos que N: todas, sem vazias
+    # o sorteio de um usuário não depende dos outros arquivos
+    (tmp_path / "train_D_c_SetembroBR_v6.csv").unlink()
+    so_d = ler(semente=1)
+    assert so_d[so_d["user_id"] == "D_1"]["ordem"].tolist() == d1["ordem"].tolist()
+    with pytest.raises(ValueError):
+        data.ler_corpus_bruto(tmp_path, n_max=5, selecao="aleatoria")       # sem semente
 
 
 def test_leitor_rejeita_rotulo_trocado(tmp_path):

@@ -5,6 +5,11 @@ tempos do TF-IDF por fold em results/busca/tfidf_tempos.parquet.
 Exemplos:
     python scripts/04_busca_em_grade.py
     python scripts/04_busca_em_grade.py --representacoes embeddings --metodos knn decision_tree
+    python scripts/04_busca_em_grade.py --jobs 8
+
+--jobs distribui os pares (configuração, fold) entre processos de 1 thread cada. O F1 não muda; os
+tempos gravados aqui ficam ruidosos e servem só de referência (os da comparação vêm da etapa 05).
+Memória: cada processo recebe uma cópia dos dados do fold (o NB densifica o TF-IDF).
 """
 
 from bench import caminho, exigir, iniciar, params_tfidf, semente
@@ -17,7 +22,6 @@ import logging  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from bench import carregar_config, data, library, representations, search  # noqa: E402
-from bench.timing import limitar_threads  # noqa: E402
 
 log = logging.getLogger("04")
 REPRESENTACOES = ["tfidf", "embeddings"]
@@ -37,6 +41,7 @@ def main():
     ap.add_argument("--representacoes", nargs="+", default=REPRESENTACOES, choices=REPRESENTACOES)
     ap.add_argument("--metodos", nargs="+", default=library.METODOS, choices=library.METODOS)
     ap.add_argument("--lados", nargs="+", default=library.LADOS, choices=library.LADOS)
+    ap.add_argument("--jobs", type=int, default=1, help="processos em paralelo na busca")
     args = ap.parse_args()
 
     grades = carregar_config("grades")
@@ -73,11 +78,11 @@ def main():
             g = grades[metodo]
             for lado, dados in por_lado.items():
                 n_cfg = len(search.configuracoes(g["grade"]))
-                log.info("%s / %s / %s: %d configurações × %d folds", rep, metodo, lado, n_cfg, len(folds))
+                log.info("%s / %s / %s: %d configurações × %d folds, %d processo(s)",
+                         rep, metodo, lado, n_cfg, len(folds), args.jobs)
                 try:
-                    with limitar_threads(cfg["tempo"]["threads"]):
-                        df = search.busca_em_grade(metodo, lado, g["grade"], g["fixos"] or {}, dados,
-                                                   sem, cfg["lote"])
+                    df = search.busca_em_grade(metodo, lado, g["grade"], g["fixos"] or {}, dados, sem,
+                                               cfg["lote"], n_jobs=args.jobs, threads=cfg["tempo"]["threads"])
                 except NotImplementedError as e:
                     log.warning("%s / %s / %s: pendente (%s)", rep, metodo, lado, e)
                     continue

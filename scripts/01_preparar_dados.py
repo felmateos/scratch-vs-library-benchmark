@@ -1,4 +1,5 @@
-"""Etapa 01: lê o SetembroBR em data/raw/, seleciona as N postagens mais recentes de cada usuário e
+"""Etapa 01: lê o SetembroBR em data/raw/, seleciona N postagens de cada usuário
+(sorteadas ou as mais recentes, conforme `dados.selecao`) e
 grava os folds estratificados do treino (lidos pelos dois lados nas etapas seguintes)."""
 
 from bench import caminho, exigir, iniciar, semente
@@ -16,15 +17,16 @@ def main():
     n = exigir(cfg, "dados.n_postagens")
     raw, proc = caminho(cfg, "raw"), caminho(cfg, "processed")
 
-    postagens, usuarios = data.ler_corpus_bruto(raw, n_max=n)
+    postagens, usuarios = data.ler_corpus_bruto(raw, n_max=n, selecao=cfg["dados"]["selecao"],
+                                                semente=semente(cfg, "postagens"))
     data.validar(postagens, usuarios)
     for divisao, grupo in usuarios.groupby("divisao"):
         log.info("%s: %d usuários, %.1f%% positivos", divisao, len(grupo), 100 * grupo["rotulo"].mean())
 
     selecionadas = data.selecionar_postagens(postagens, n)
     por_usuario = selecionadas.groupby("user_id").size()
-    log.info("N = %d: %d postagens selecionadas; por usuário: mediana %d, mínimo %d",
-             n, len(selecionadas), por_usuario.median(), por_usuario.min())
+    log.info("N = %d (%s): %d postagens selecionadas; por usuário: mediana %d, mínimo %d",
+             n, cfg["dados"]["selecao"], len(selecionadas), por_usuario.median(), por_usuario.min())
     sem_postagem = (~usuarios["user_id"].isin(por_usuario.index)).sum()
     if sem_postagem:
         log.warning("%d usuários sem nenhuma postagem", sem_postagem)

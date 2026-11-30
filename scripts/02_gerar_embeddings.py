@@ -18,7 +18,9 @@ def main():
     proc = caminho(cfg, "processed")
     usuarios, postagens = data.carregar(proc, "treino")
     X = representations.gerar_embeddings(postagens, usuarios["user_id"], modelo, cfg["embeddings"]["lote"],
-                                         cfg["embeddings"]["dispositivo"], proc, "treino")
+                                         cfg["embeddings"]["dispositivo"], proc, "treino",
+                                         prompt_name=cfg["embeddings"]["prompt_name"],
+                                         threads=cfg["embeddings"]["threads"])
     log.info("embeddings de treino: %d usuários × %d dimensões (%s)", X.shape[0], X.shape[1], modelo)
 
 

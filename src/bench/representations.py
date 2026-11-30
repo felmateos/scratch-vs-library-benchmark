@@ -6,6 +6,8 @@
   pré-treinado rodando localmente, e usados pelos dois lados. Ficam em cache em data/processed/.
 """
 
+import logging
+import os
 import re
 import time
 from pathlib import Path
@@ -14,6 +16,9 @@ import numpy as np
 import pandas as pd
 
 from bench import library
+
+
+log = logging.getLogger(__name__)
 
 
 def tfidf(lado: str, docs_treino: list[str], docs_aplicar: list[str], **params):
@@ -33,25 +38,42 @@ def _arquivo_cache(dir_proc: Path, modelo: str, divisao: str) -> Path:
 
 
 def gerar_embeddings(postagens: pd.DataFrame, ids, modelo: str, lote: int, dispositivo: str,
-                     dir_proc: Path, divisao: str) -> np.ndarray:
-    """Média dos embeddings das postagens de cada usuário, na ordem de `ids`. Usa o cache se existir."""
+                     dir_proc: Path, divisao: str, prompt_name: str | None = None,
+                     threads: int | None = None) -> np.ndarray:
+    """Média dos embeddings das postagens de cada usuário, na ordem de `ids`. Usa o cache se existir
+    (e se foi gerado com o mesmo prompt).
+
+    `prompt_name`: prompt do próprio modelo (ex.: "Classification" nos modelos derivados do
+    EmbeddingGemma); None = sem prefixo. `threads`: threads do PyTorch só durante o encode (None = o
+    padrão do PyTorch). Gerar embeddings não entra na comparação de tempo, então pode usar a máquina
+    toda; o limite anterior é restaurado no fim, antes de qualquer medição."""
     arq = _arquivo_cache(dir_proc, modelo, divisao)
     ids = np.asarray(ids, dtype=str)
     if arq.exists():
         z = np.load(arq)
-        if np.array_equal(z["user_id"], ids):
+        if np.array_equal(z["user_id"], ids) and str(z.get("prompt_name", "")) == (prompt_name or ""):
             return z["X"]
 
-    from sentence_transformers import SentenceTransformer   # importado só aqui: é pesado
+    import torch                                             # importados só aqui: são pesados
+    from sentence_transformers import SentenceTransformer
 
-    st = SentenceTransformer(modelo, device=dispositivo)
-    vetores = st.encode(postagens["texto"].tolist(), batch_size=lote, show_progress_bar=False,
-                        convert_to_numpy=True)
+    if dispositivo == "auto":
+        dispositivo = ("cuda" if torch.cuda.is_available()
+                       else "mps" if torch.backends.mps.is_available() else "cpu")
+    log.info("embeddings (%s): %d postagens em %s", divisao, len(postagens), dispositivo)
+    threads_antes = torch.get_num_threads()
+    torch.set_num_threads(threads or os.cpu_count())
+    try:
+        st = SentenceTransformer(modelo, device=dispositivo)
+        vetores = st.encode(postagens["texto"].tolist(), batch_size=lote, prompt_name=prompt_name,
+                            show_progress_bar=False, convert_to_numpy=True)
+    finally:
+        torch.set_num_threads(threads_antes)
     por_usuario = pd.DataFrame(vetores).groupby(postagens["user_id"].to_numpy()).mean()
     X = por_usuario.reindex(ids).to_numpy(dtype=np.float64)
     if np.isnan(X).any():
         raise ValueError("há usuários sem nenhuma postagem selecionada")
-    np.savez(arq, X=X, user_id=ids)
+    np.savez(arq, X=X, user_id=ids, prompt_name=prompt_name or "")
     return X
 
 

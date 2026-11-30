@@ -15,7 +15,7 @@ knn:
 decision_tree:
   fixos: {}
   grade:
-    criterion: [gini, entropy]
+    criterion: [gini]               # só gini: o entropy dobrava o custo da busca (piloto)
     max_depth: [5, 10, 20, null]
     min_samples_leaf: [1, 5, 20]
 

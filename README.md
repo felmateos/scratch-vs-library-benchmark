@@ -27,7 +27,7 @@ Tarefa: classificação binária, no nível do usuário, entre diagnosticados co
 
 **O corpus não está neste repositório.** O acesso é por solicitação aos autores. Os arquivos recebidos vão em `data/raw/` (ver [Como rodar](#como-rodar)).
 
-Cada usuário traz o histórico inteiro de postagens (mediana de cerca de 1300). Para o experimento caber no tempo disponível, cada usuário é representado pelas suas *N* postagens mais recentes, e o vocabulário do TF-IDF é limitado por `min_df` (frequência mínima de documento). Os valores ficam em `configs/experimento.yaml`.
+Cada usuário traz o histórico inteiro de postagens (mediana de cerca de 1300). Para o experimento caber no tempo disponível, cada usuário é representado pelas suas *N* postagens mais recentes (`dados.selecao: aleatoria` sorteia *N* do histórico inteiro, com semente fixa), e o vocabulário do TF-IDF é limitado por `min_df` (frequência mínima de documento). Os valores ficam em `configs/experimento.yaml`.
 
 ## Estrutura do repositório
 
@@ -80,7 +80,7 @@ scratch-vs-library-benchmark/
 | Etapa | Entrada | Saída |
 |---|---|---|
 | `00_piloto_tempo` | `data/raw/` (só treino) | vocabulário, tempo do TF-IDF e do `fit` das árvores para cada (*N*, `min_df`), com a estimativa de tempo da busca em grade; serve para fixar *N* e `min_df` |
-| `01_preparar_dados` | `data/raw/` | as *N* postagens mais recentes de cada usuário; os índices dos folds estratificados (gravados em disco e lidos pelos dois lados) |
+| `01_preparar_dados` | `data/raw/` as *N* postagens mais recentes de cada usuário; os índices dos folds estratificados (gravados em disco e lidos pelos dois lados) |
 | `02_gerar_embeddings` | postagens selecionadas | um vetor por usuário (média dos vetores das postagens), em cache |
 | `03_verificar_tfidf` | postagens selecionadas | confirmação de que o TF-IDF próprio e o da biblioteca dão a mesma matriz |
 | `04_busca_em_grade` | folds e representações | F1 e tempos de cada (método, implementação, configuração, fold) |
@@ -137,15 +137,18 @@ Métricas reportadas: F1 da classe positiva (a principal, usada também na sele�
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e .
-# colocar os arquivos do SetembroBR em data/raw/
-python scripts/00_piloto_tempo.py      # escolher N e min_df e preenchê-los no config
-python scripts/01_preparar_dados.py
-python scripts/02_gerar_embeddings.py
-python scripts/03_verificar_tfidf.py
-python scripts/04_busca_em_grade.py
-python scripts/05_avaliacao_final.py
-python scripts/06_analise.py
+# GPU com driver CUDA 12.x (o torch 2.14.1 do PyPI é CUDA 13): trocar pelo build cu126
+pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cu126
 pytest tests/
+# colocar os arquivos do SetembroBR em data/raw/
+python scripts/00_piloto_tempo.py           # opcional: escolher N e min_df e preenchê-los no config
+python scripts/01_preparar_dados.py
+python scripts/02_gerar_embeddings.py       # usa a GPU se houver (embeddings.dispositivo: auto)
+python scripts/03_verificar_tfidf.py
+python scripts/04_busca_em_grade.py --jobs 8   # F1 igual ao sequencial; tempos da busca ficam ruidosos
+python scripts/05_avaliacao_final.py        # sozinho na máquina: é o tempo que entra na comparação
+python scripts/07_curva_de_escala.py        # sozinho na máquina
+python scripts/06_analise.py
 ```
 
 ## Situação
@@ -158,7 +161,7 @@ pytest tests/
 - [ ] Definir *N*, `min_df` (por um piloto de tempo da árvore), δ e o modelo de embeddings
 - [x] Portar as implementações para `src/scratch/` e os testes para `tests/` (todos os métodos, com testes de paridade)
 - [x] Pipeline (`bench/` e `scripts/`), testado de ponta a ponta com um corpus sintético
-- [x] Leitor do SetembroBR (`ler_corpus_bruto` em `src/bench/data.py`): os CSVs não têm datas; as postagens de cada usuário vêm em ordem cronológica, separadas por ` # `, e as *N* mais recentes são as *N* últimas
+- [x] Leitor do SetembroBR (`ler_corpus_bruto` em `src/bench/data.py`): os CSVs não têm datas; as postagens de cada usuário vêm em ordem cronológica, separadas por ` # `, e as *N* mais recentes são as *N* últimas (`dados.selecao: aleatoria` troca por um sorteio reproduzível)
 
 ## Licença
 

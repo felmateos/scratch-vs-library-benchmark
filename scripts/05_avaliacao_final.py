@@ -66,7 +66,8 @@ def main():
             e = cfg["embeddings"]
             X_tr = representations.carregar_embeddings(proc, modelo, "treino", usu_tr["user_id"])
             X_te = representations.gerar_embeddings(post_te, usu_te["user_id"], modelo, e["lote"],
-                                                    e["dispositivo"], proc, "teste")
+                                                    e["dispositivo"], proc, "teste",
+                                                    prompt_name=e["prompt_name"], threads=e["threads"])
             for lado in library.LADOS:
                 matrizes[("embeddings", lado)] = (X_tr, X_te)
 

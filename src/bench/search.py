@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from bench import library, metrics
-from bench.timing import cronometrar
+from bench.timing import cronometrar, limitar_threads
 
 
 def configuracoes(grade: dict) -> list[dict]:
@@ -34,25 +34,42 @@ def ajustar_e_prever(metodo, lado, params, X_tr, y_tr, X_ap, semente, lote):
     return modelo, metrics.proba_positiva(modelo, proba), pred, t_fit, t_proba
 
 
+def _avaliar(metodo, lado, config_id, cfg, params, fold, X_tr, y_tr, X_va, y_va, semente, lote, threads):
+    """Uma (configuração, fold). Roda no processo principal ou num worker; o limite de threads é
+    aplicado aqui dentro para valer também nos workers."""
+    with limitar_threads(threads):
+        modelo, proba_pos, pred, t_fit, t_proba = ajustar_e_prever(
+            metodo, lado, params, X_tr, y_tr, X_va, semente, lote)
+    return {
+        "metodo": metodo, "lado": lado, "config_id": config_id, "params": chave(cfg),
+        "fold": fold, **metrics.todas(y_va, pred, proba_pos),
+        "tempo_fit": t_fit, "tempo_proba": t_proba, "n_validacao": len(y_va),
+        "n_iter": getattr(modelo, "n_iter_", None),
+    }
+
+
 def busca_em_grade(metodo: str, lado: str, grade: dict, fixos: dict, folds_dados: list,
-                   semente: int, lote: int, ao_terminar=None) -> pd.DataFrame:
+                   semente: int, lote: int, ao_terminar=None, n_jobs: int = 1,
+                   threads: int = 1) -> pd.DataFrame:
     """`folds_dados`: lista de (X_treino, y_treino, X_validacao, y_validacao), um item por fold,
-    já na representação do lado. Devolve uma linha por (configuração, fold)."""
+    já na representação do lado. Devolve uma linha por (configuração, fold), na ordem do grid.
+
+    `n_jobs` > 1 distribui os pares (configuração, fold) entre processos, cada um com `threads`
+    threads. O F1 não muda; os tempos da busca ficam ruidosos (os processos disputam cache e memória).
+    Os tempos que entram na comparação vêm da etapa 05, que roda sozinha."""
+    tarefas = [(metodo, lado, config_id, cfg, {**fixos, **cfg}, fold, *dados, semente, lote, threads)
+               for config_id, cfg in enumerate(configuracoes(grade))
+               for fold, dados in enumerate(folds_dados)]
+    if n_jobs == 1:
+        resultados = (_avaliar(*t) for t in tarefas)
+    else:
+        from joblib import Parallel, delayed
+        resultados = Parallel(n_jobs=n_jobs, return_as="generator")(delayed(_avaliar)(*t) for t in tarefas)
     linhas = []
-    for config_id, cfg in enumerate(configuracoes(grade)):
-        params = {**fixos, **cfg}
-        for fold, (X_tr, y_tr, X_va, y_va) in enumerate(folds_dados):
-            modelo, proba_pos, pred, t_fit, t_proba = ajustar_e_prever(
-                metodo, lado, params, X_tr, y_tr, X_va, semente, lote)
-            linha = {
-                "metodo": metodo, "lado": lado, "config_id": config_id, "params": chave(cfg),
-                "fold": fold, **metrics.todas(y_va, pred, proba_pos),
-                "tempo_fit": t_fit, "tempo_proba": t_proba, "n_validacao": len(y_va),
-                "n_iter": getattr(modelo, "n_iter_", None),
-            }
-            linhas.append(linha)
-            if ao_terminar:
-                ao_terminar(linha)
+    for linha in resultados:                        # o gerador do joblib devolve na ordem das tarefas
+        linhas.append(linha)
+        if ao_terminar:
+            ao_terminar(linha)
     return pd.DataFrame(linhas)
 
 
