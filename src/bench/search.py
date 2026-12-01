@@ -7,6 +7,7 @@ avaliação, e o mesmo critério de decisão nos dois lados).
 
 import itertools
 import json
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -37,7 +38,9 @@ def ajustar_e_prever(metodo, lado, params, X_tr, y_tr, X_ap, semente, lote):
 def _avaliar(metodo, lado, config_id, cfg, params, fold, X_tr, y_tr, X_va, y_va, semente, lote, threads):
     """Uma (configuração, fold). Roda no processo principal ou num worker; o limite de threads é
     aplicado aqui dentro para valer também nos workers."""
-    with limitar_threads(threads):
+    with limitar_threads(threads), warnings.catch_warnings():
+        # o aviso de max_iter do sklearn: o número de iterações já vai para a coluna n_iter
+        warnings.filterwarnings("ignore", message=".*Maximum iterations.*")
         modelo, proba_pos, pred, t_fit, t_proba = ajustar_e_prever(
             metodo, lado, params, X_tr, y_tr, X_va, semente, lote)
     return {
