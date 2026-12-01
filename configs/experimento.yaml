@@ -38,6 +38,9 @@ embeddings:
   lote: 256                     # postagens por lote no encode (reduza se faltar memória na GPU)
   dispositivo: auto             # auto = cuda se houver GPU, senão mps (Mac), senão cpu
   threads: null                 # threads do PyTorch no encode (null = todos os núcleos); não é medido
+  # média 0 e desvio 1 por dimensão, estimados no treino de cada fold (no treino todo na etapa 05):
+  # os vetores médios variam ~0,007 por dimensão e a MLP não saía do platô sem isso
+  padronizar: true
 
 avaliacao:
   # margem de equivalência δ para a diferença de F1 (própria − biblioteca); fixar antes de rodar

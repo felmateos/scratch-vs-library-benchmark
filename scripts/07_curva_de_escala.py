@@ -60,6 +60,8 @@ def main():
                     X = representations.carregar_embeddings(proc, exigir(cfg, "embeddings.modelo"), "treino",
                                                             usuarios["user_id"])
                     X_tr, X_va = X[sub], X[va0]
+                    if cfg["embeddings"]["padronizar"]:
+                        X_tr, X_va = representations.padronizar(X_tr, X_va)
                 matrizes[(rep, lado)] = (X_tr, X_va)
             X_tr, X_va = matrizes[(rep, lado)]
             _, params_grid, _ = search.melhor_configuracao(df)

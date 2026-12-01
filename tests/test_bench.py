@@ -60,6 +60,18 @@ def test_razao_de_tempos():
     assert r["ic_inf"] <= 2.0 <= r["ic_sup"]
 
 
+def test_padronizar_usa_so_o_treino():
+    from bench import representations
+    rng = np.random.default_rng(0)
+    X_tr, X_ap = rng.normal(5, 0.01, (50, 3)), rng.normal(5, 0.01, (10, 3))
+    X_tr[:, 2] = 1.0                                                   # dimensão constante
+    A, B = representations.padronizar(X_tr, X_ap)
+    np.testing.assert_allclose(A[:, :2].mean(0), 0, atol=1e-12)
+    np.testing.assert_allclose(A[:, :2].std(0), 1)
+    np.testing.assert_array_equal(A[:, 2], 0)
+    np.testing.assert_allclose(B, (X_ap - X_tr.mean(0)) / np.where(X_tr.std(0) == 0, 1, X_tr.std(0)))
+
+
 # --- busca -----------------------------------------------------------------------------------------
 
 def test_configuracoes_na_ordem_do_grid():

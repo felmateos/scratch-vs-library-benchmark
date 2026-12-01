@@ -68,6 +68,8 @@ def main():
             X_te = representations.gerar_embeddings(post_te, usu_te["user_id"], modelo, e["lote"],
                                                     e["dispositivo"], proc, "teste",
                                                     prompt_name=e["prompt_name"], threads=e["threads"])
+            if e["padronizar"]:
+                X_tr, X_te = representations.padronizar(X_tr, X_te)      # estimada só no treino
             for lado in library.LADOS:
                 matrizes[("embeddings", lado)] = (X_tr, X_te)
 

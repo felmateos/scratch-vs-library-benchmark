@@ -71,7 +71,11 @@ def main():
         else:
             X = representations.carregar_embeddings(proc, exigir(cfg, "embeddings.modelo"), "treino",
                                                     usuarios["user_id"])
-            dados = [(X[tr], y[tr], X[va], y[va]) for tr, va in folds]
+            pad = cfg["embeddings"]["padronizar"]
+            dados = []
+            for tr, va in folds:        # padronização estimada só no treino de cada fold
+                A, B = representations.padronizar(X[tr], X[va]) if pad else (X[tr], X[va])
+                dados.append((A, y[tr], B, y[va]))
             por_lado = {lado: dados for lado in args.lados}     # a mesma matriz para os dois lados
 
         for metodo in args.metodos:

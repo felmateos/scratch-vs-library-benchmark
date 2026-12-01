@@ -77,6 +77,17 @@ def gerar_embeddings(postagens: pd.DataFrame, ids, modelo: str, lote: int, dispo
     return X
 
 
+def padronizar(X_tr: np.ndarray, X_ap: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Média 0 e desvio 1 por dimensão, com média e desvio estimados só em `X_tr` (sem vazar a
+    validação/o teste). Os embeddings médios por usuário variam ~0,007 por dimensão: sem isso, MLP e
+    regressão logística por gradiente ficam presas no platô da prevalência. A mesma matriz vai para os
+    dois lados e para todos os métodos. Dimensão constante → desvio 1 (fica só centrada)."""
+    media = X_tr.mean(axis=0)
+    desvio = X_tr.std(axis=0)
+    desvio[desvio == 0] = 1.0
+    return (X_tr - media) / desvio, (X_ap - media) / desvio
+
+
 def carregar_embeddings(dir_proc: Path, modelo: str, divisao: str, ids) -> np.ndarray:
     arq = _arquivo_cache(dir_proc, modelo, divisao)
     if not arq.exists():
