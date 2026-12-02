@@ -229,3 +229,4 @@ __marimo__/
 # dados (corpus com textos de pessoas reais, acesso por solicitação) e artefatos gerados
 data/
 results/
+misc/
