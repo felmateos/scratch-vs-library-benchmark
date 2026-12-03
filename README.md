@@ -199,9 +199,38 @@ F1 e AUC-ROC médios nos 5 folds, na melhor configuração de cada lado.
 | Embeddings | MLP | 0,411 | 0,410 | 0,799 | 0,799 |
 | Embeddings | Naive Bayes | 0,272 | 0,272 | 0,646 | 0,641 |
 
-### Teste (etapas 05 a 07)
+### Teste (etapas 05 e 06)
 
-*A preencher com as saídas de `results/analise/` e `results/escala/`: equivalência por TOST, McNemar, razões de tempo e curva de escala.*
+Diferença de F1 (própria − biblioteca) no teste oficial (2.696 usuários, 337 positivos), com IC de 90% por bootstrap pareado. O par é equivalente se o IC couber em ±0,02.
+
+| Representação | Método | F1 própria | F1 biblioteca | ΔF1 [IC 90%] | AUC própria / bibl. | Conclusão |
+|---|---|---|---|---|---|---|
+| Embeddings | K-NN | 0,291 | 0,291 | 0,000 [0,000; 0,000] | 0,593 / 0,593 | equivalente |
+| Embeddings | Naive Bayes | 0,274 | 0,274 | 0,000 [0,000; 0,000] | 0,639 / 0,640 | equivalente |
+| Embeddings | Árvore | 0,267 | 0,273 | −0,006 [−0,032; 0,020] | 0,578 / 0,610 | inconclusivo |
+| Embeddings | Regressão logística | 0,368 | 0,378 | −0,010 [−0,029; 0,007] | 0,800 / 0,797 | inconclusivo |
+| Embeddings | MLP | 0,377 | 0,390 | −0,013 [−0,041; 0,014] | 0,783 / 0,784 | inconclusivo |
+| TF-IDF | K-NN | 0,236 | 0,236 | 0,000 [0,000; 0,000] | 0,562 / 0,562 | equivalente |
+| TF-IDF | Naive Bayes | 0,275 | 0,275 | 0,000 [0,000; 0,000] | 0,626 / 0,624 | equivalente |
+| TF-IDF | Árvore | 0,233 | 0,273 | −0,040 [−0,075; −0,005] | 0,569 / 0,595 | diferente |
+| TF-IDF | Regressão logística | 0,155 | 0,377 | −0,221 [−0,269; −0,172] | 0,806 / 0,809 | diferente |
+| TF-IDF | MLP | 0,029 | 0,353 | −0,324 [−0,369; −0,278] | 0,804 / 0,802 | diferente |
+
+Tempo do `fit` no treino inteiro e razão própria/biblioteca (uma medição por modelo, uma thread; Intel Core i9-14900KF):
+
+| Representação | Método | `fit` própria | `fit` biblioteca | Razão `fit` | Razão `predict_proba` |
+|---|---|---|---|---|---|
+| TF-IDF | vetorizador | 3,8 s | 5,5 s | 0,69 | 1,03 (`transform`) |
+| TF-IDF | K-NN | — | — | — | 1,47 |
+| TF-IDF | Árvore | 182 s | 23 s | 7,8 | 3,3 |
+| TF-IDF | Regressão logística | 1.038 s | 1,3 s | 776 | 0,40 |
+| TF-IDF | MLP | 1.003 s | 957 s | 1,05 | 1,23 |
+| TF-IDF | Naive Bayes | 2,4 s | 2,7 s | 0,88 | 1,16 |
+| Embeddings | K-NN | — | — | — | 2,44 |
+| Embeddings | Árvore | 18 s | 5,7 s | 3,2 | 0,91 |
+| Embeddings | Regressão logística | 185 s | 4,5 s | 41 | 0,44 |
+| Embeddings | MLP | 71 s | 64 s | 1,12 | 1,08 |
+| Embeddings | Naive Bayes | 0,06 s | 0,06 s | 0,93 | 1,26 |
 
 ---
 
@@ -214,7 +243,14 @@ As duas discrepâncias de F1, a regressão logística e o MLP no TF-IDF, não ap
 - **Regressão logística própria:** atinge o limite de 100.000 iterações no TF-IDF. As probabilidades ficam comprimidas perto da prevalência, o que dá precisão de 0,73 e revocação de 0,07.
 - **MLP:** com taxa de aprendizado 5, as probabilidades ficam em torno de 0,5. O F1 varia muito entre folds (desvio de 0,14 a 0,19), embora as duas redes partam dos mesmos pesos e façam o mesmo SGD.
 
-*A análise do teste será acrescentada após a etapa 06.*
+No teste, **K-NN e Naive Bayes são equivalentes** nas duas representações, com predições idênticas às da biblioteca, e o TF-IDF próprio dá a mesma matriz. Os demais pares não têm erro de implementação, e o AUC é o mesmo dos dois lados em todos os métodos iterativos:
+
+- **Inconclusivos (embeddings):** árvore, regressão logística e MLP ficam a menos de 0,014 da biblioteca, sem assimetria no McNemar (p ≥ 0,81). Mas o IC é mais largo que a margem: os dados não mostram diferença, e também não permitem afirmar equivalência a 0,02.
+- **Árvore no TF-IDF:** as duas empataram na validação cruzada com configurações diferentes (profundidade 20 contra ilimitada). A própria prevê menos positivos, com F1 menor e acurácia maior. A diferença vem da seleção sob empates, não do algoritmo.
+- **Regressão logística no TF-IDF:** a própria para no limite de 100.000 iterações, contra 84 do L-BFGS. Por iteração ela é até mais barata (10 ms contra 16 ms); a razão de 776× no tempo é o número de iterações.
+- **MLP no TF-IDF:** mesma configuração, mesmos pesos iniciais e mesmo AUC, mas com taxa de aprendizado 5 o treino é instável e diferenças de arredondamento se amplificam. A rede própria prevê 0,2% de positivos e a da biblioteca, 6%.
+
+Em tempo, as implementações custam o mesmo que a biblioteca quando o algoritmo é o mesmo (MLP, Naive Bayes, TF-IDF: 0,7× a 1,3×), de 1,5× a 8× quando dependem de laços em Python (árvore, inferência do K-NN) e até 776× quando o otimizador é mais ingênuo (regressão logística).
 
 ### Limitações
 
@@ -222,6 +258,8 @@ As duas discrepâncias de F1, a regressão logística e o MLP no TF-IDF, não ap
 2. **Otimizador da regressão logística:** a implementação própria usa gradiente com passo fixo e não converge no TF-IDF com C = 100. A comparação mede o par (objetivo, otimizador), não só o modelo.
 3. **Uma thread:** os tempos comparam implementações em condições iguais, não o desempenho que cada biblioteca alcançaria com paralelismo.
 4. **Recorte do histórico:** 200 publicações mais recentes por usuário e `min_df = 20`, escolhidos por custo. As conclusões valem para esse recorte.
+5. **Tempos de uma medição:** por prazo, cada modelo foi medido uma vez, sem aquecimento nem repetições, com sete processos simultâneos, e a curva de escala (etapa 07) não foi executada. Razões perto de 1× estão dentro do ruído; as de 3× ou mais são robustas a ele.
+6. **Margem de equivalência:** com 337 positivos no teste, os intervalos ficaram mais largos que δ = 0,02 nos pares iterativos dos embeddings.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
